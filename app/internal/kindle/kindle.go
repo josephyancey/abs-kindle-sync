@@ -52,6 +52,8 @@ var (
 	readerURL = regexp.MustCompile(`"(app://com\.lab126\.booklet\.reader/[^"]+)"`)
 	fileURL   = regexp.MustCompile(`"file://(/mnt/us/[^"]+)"`)
 	pageStart = regexp.MustCompile(`PageStartPos:HTMLPosition: (\d+)`)
+	// Firmware 5.20+ renderer: logged on every page change; isGoTo=0 is the user turning a page
+	pageChanged = regexp.MustCompile(`onPageChanged - prev=\[[-\d]+,[-\d]+\] current=\[(\d+),\d+\] .*isGoTo=([01])`)
 	// The reader's renderer logs every move, including where a book opens
 	readerGoto = regexp.MustCompile(`/command/goto_position\?[^ ]*position=(\d+)`)
 	lastReadRe = regexp.MustCompile(`[?&]lastReadPosition=([0-9]+)`)
@@ -136,6 +138,13 @@ func parseLIPC(line string) (Event, bool) {
 }
 
 func parseLog(line string) (Event, bool) {
+	if m := pageChanged.FindStringSubmatch(line); m != nil {
+		pos, _ := strconv.Atoi(m[1])
+		if m[2] == "0" {
+			return Event{Kind: PageTurned, Position: pos}, true
+		}
+		return Event{Kind: PositionSeen, Position: pos}, true
+	}
 	if m := pageStart.FindStringSubmatch(line); m != nil {
 		pos, _ := strconv.Atoi(m[1])
 		// ReadingTimerController logs NextPage, PreviousPage, GoToPosition, ...: only the page

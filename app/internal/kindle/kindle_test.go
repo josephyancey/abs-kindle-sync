@@ -60,6 +60,30 @@ func TestJumpIsNotAPageTurn(t *testing.T) {
 	}
 }
 
+// Firmware 5.20 (Colorsoft) no longer logs ReadingTimerController NextPage lines; the renderer's
+// onPageChanged line carries the new page and whether it was a goto.
+func TestParsePageTurnFirmware520(t *testing.T) {
+	line := `261205:171844.410 KPPMainApp: [7064:19546] [LegacyContentRenderingInterface:INFO] onPageChanged - prev=[3538,4224] current=[4226,4636] pendingGoto=0 target=-1 isGoTo=0`
+	if ev, ok := parseLog(line); !ok || ev.Kind != PageTurned || ev.Position != 4226 {
+		t.Fatalf("got %+v %v", ev, ok)
+	}
+}
+
+func TestGotoIsNotAPageTurnFirmware520(t *testing.T) {
+	line := `261205:171844.410 KPPMainApp: [7064:19546] [LegacyContentRenderingInterface:INFO] onPageChanged - prev=[3538,4224] current=[90210,90600] pendingGoto=1 target=90210 isGoTo=1`
+	if ev, ok := parseLog(line); !ok || ev.Kind != PositionSeen || ev.Position != 90210 {
+		t.Fatalf("got %+v %v", ev, ok)
+	}
+}
+
+// Firmware 5.20 also logs PageStartPos without a direction; it must not count as a page turn.
+func TestUndirectedPageStartIsNotAPageTurn(t *testing.T) {
+	line := `261205:171846.075 java[5907]: E BufferedLogger:Error::TimeLeftInSectionString:1 min left in chapter,PageStartPos:HTMLPosition: 4638,IntervalTime:720`
+	if ev, ok := parseLog(line); !ok || ev.Kind != PositionSeen || ev.Position != 4638 {
+		t.Fatalf("got %+v %v", ev, ok)
+	}
+}
+
 func TestBuiltURLEncodesSpacesLikeTheReader(t *testing.T) {
 	u := buildReaderURL(book, "EBOK", "cc38fa2b-19d7-450d-b259-889f4a02b81d", 474641)
 	want := "app://com.lab126.booklet.reader/mnt/us/documents/Audiobookshelf/Adrian%20Tchaikovsky%20-%20Spiderlight.azw3?readerHandlerId=0&path=%2Fmnt%2Fus%2Fdocuments%2FAudiobookshelf%2FAdrian%20Tchaikovsky%20-%20Spiderlight.azw3&cdeType=EBOK&cdeKey=cc38fa2b-19d7-450d-b259-889f4a02b81d&lastUIContext=ContentPanel&lastReadPosition=474641"
